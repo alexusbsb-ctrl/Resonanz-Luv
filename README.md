@@ -39,7 +39,7 @@ O painel segue o padrão clássico de loudness maximizer de masterização:
 
 ## Compilação Local no Windows (Opcional)
 
-Requer Visual Studio 2022 (Desktop development with C++) e CMake 3.22+:
+Requer Visual Studio 2022 (Desktop development with C++) e CMake 3.22+. O workflow do GitHub usa `windows-2022` para garantir o gerador do Visual Studio 2022:
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
