@@ -1,15 +1,63 @@
-name: Build Windows VST3
-on: [push, pull_request, workflow_dispatch]
+name: Build Resonanz LUV VST3 (Windows x64)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
-  build:
-    runs-on: windows-2022
+  build-windows-vst3:
+    name: Windows x64 VST3 (MSVC)
+    runs-on: windows-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-      - name: Build
-        run: cmake --build build --config Release --parallel
-      - uses: actions/upload-artifact@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Windows x64 / Visual Studio 2022)
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DRESONANZ_BUILD_TESTS=ON
+
+      - name: Build Resonanz LUV VST3 (Release)
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target ResonanzLUV_VST3 ResonanzLuvDspTests --parallel
+
+      - name: Run C++ DSP & Safety Verification Tests
+        shell: pwsh
+        run: |
+          .\build\Release\ResonanzLuvDspTests.exe
+
+      - name: Stage Windows VST3 Bundle
+        shell: pwsh
+        run: |
+          $vst3Path = "build\ResonanzLUV_artefacts\Release\VST3\Resonanz LUV.vst3"
+          if (-not (Test-Path $vst3Path)) {
+            throw "VST3 bundle not found at expected path: $vst3Path"
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path $vst3Path -Destination "dist\Resonanz LUV.vst3" -Recurse -Force
+          Compress-Archive -Path "dist\Resonanz LUV.vst3" -DestinationPath "dist\Resonanz-LUV-Windows-VST3-x64.zip" -Force
+
+      - name: Upload Windows VST3 Artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: ResonanzLUV-VST3-Windows-x64
-          path: build/ResonanzLUV_artefacts/Release/VST3/
+          name: Resonanz-LUV-Windows-VST3-x64
+          path: |
+            dist/Resonanz LUV.vst3
+            dist/Resonanz-LUV-Windows-VST3-x64.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Resonanz-LUV-Windows-VST3-x64.zip
