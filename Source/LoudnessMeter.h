@@ -1,6 +1,9 @@
 #pragma once
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
+#include <memory>
+#include <algorithm>
+#include <cmath>
 
 // Medidor ITU-R BS.1770-4 / EBU R128: Momentary, Short-term, Integrated (LUFS) e True Peak.
 class LoudnessMeter
@@ -10,8 +13,15 @@ public:
     {
         fs = sr; nCh = channels;
         auto c1 = makeShelf(); auto c2 = makeHP();
-        pre.assign (nCh, {}); rlb.assign (nCh, {});
-        for (int c = 0; c < nCh; ++c) { pre[c].coefficients = c1; rlb[c].coefficients = c2; }
+        pre.clear(); rlb.clear();
+        pre.reserve ((size_t) nCh); rlb.reserve ((size_t) nCh);
+        for (int c = 0; c < nCh; ++c)
+        {
+            pre.emplace_back (std::make_unique<juce::dsp::IIR::Filter<float>>());
+            rlb.emplace_back (std::make_unique<juce::dsp::IIR::Filter<float>>());
+            pre.back()->coefficients = c1;
+            rlb.back()->coefficients = c2;
+        }
         blockLen = (int) (fs * 0.1); acc = 0; accN = 0;
         blocks.clear(); gated.clear();
         tp.reset (new juce::dsp::Oversampling<float> ((size_t) nCh, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR));
@@ -25,7 +35,7 @@ public:
             double s = 0;
             for (int c = 0; c < std::min (nCh, b.getNumChannels()); ++c)
             {
-                float y = rlb[c].processSample (pre[c].processSample (b.getSample (c, i)));
+                float y = rlb[c]->processSample (pre[c]->processSample (b.getSample (c, i)));
                 s += (double) y * y;
             }
             acc += s; if (++accN >= blockLen) pushBlock();
@@ -57,6 +67,7 @@ private:
       return new juce::dsp::IIR::Coefficients<float>((float)((Vh+Vb*K/Q+K*K)/a0),(float)(2*(K*K-Vh)/a0),(float)((Vh-Vb*K/Q+K*K)/a0),1.f,(float)(2*(K*K-1)/a0),(float)((1-K/Q+K*K)/a0)); }
     juce::dsp::IIR::Coefficients<float>::Ptr makeHP() { return juce::dsp::IIR::Coefficients<float>::makeHighPass (fs, 38.13547087602444, 0.5003270373238773); }
     double fs = 48000; int nCh = 2, blockLen = 4800, accN = 0; double acc = 0;
-    std::vector<juce::dsp::IIR::Filter<float>> pre, rlb; std::vector<double> blocks, gated;
+    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> pre, rlb;
+    std::vector<double> blocks, gated;
     std::unique_ptr<juce::dsp::Oversampling<float>> tp;
 };
